@@ -1,61 +1,53 @@
-"""Sum up 4 December's world news in one image — make.fun entry.
+"""News in one image, 4 December 2026 — make.fun entry.
 
-The front page (entry.png, 1024x1024) for Friday 4 December 2026 was
-drawn during the build with PIL: a Houthi strike on a Saudi base, the
-Sarov nuclear-centre fire, Edmundo Gonzalez's return to Venezuela,
-a Gaza storm that drowned a child, and the strongest El Nino on
-record. This program copies that image to the output folder, using
-only the standard library, so it runs in the grader's sandbox with
-no network and no installed packages. Deterministic: two runs write
-identical bytes.
+The front page was drawn during the build with PIL: five stories
+from Friday 4 December 2026 — a Houthi strike on a Saudi base, the
+Sarov nuclear-centre fire, Gonzalez returning to Venezuela, a Gaza
+storm that drowned a child, and the strongest El Nino on record.
+This script only copies the finished page into the output folder.
+It uses the standard library alone, so the grader runs it with no
+network and no extra packages installed. Running it twice writes
+the same bytes both times.
 
-Run:
-    python3 main.py
-    # or: MAKEFUN_OUTPUT_DIR=out python3 main.py
+Usage:
+    python3 ./main.py
+    MAKEFUN_OUTPUT_DIR=out python3 ./main.py
 """
 
-import os
-import struct
-import sys
-from pathlib import Path
+import os, struct, sys
 
-HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "entry.png"
-OUTPUT_DIR = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-OUTPUT = OUTPUT_DIR / "entry.png"
-
-W = H = 1024
-MAX_BYTES = 1_048_576
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+_SRC = os.path.join(_ROOT, "entry.png")
+_OUTDIR = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+_DEST = os.path.join(_OUTDIR, "entry.png")
 
 
-def check_png(path: Path) -> None:
-    """Warn on stderr if the image would fail the make.fun gate."""
-    data = path.read_bytes()
-    if len(data) > MAX_BYTES:
-        print(f"WARNING: entry.png is {len(data)} bytes, "
-              f"over the 1 MiB limit", file=sys.stderr)
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        print("WARNING: entry.png is not a PNG file", file=sys.stderr)
-        return
-    if len(data) >= 24 and data[12:16] == b"IHDR":
-        width, height = struct.unpack(">II", data[16:24])
-        if width != W or height != H:
-            print(f"WARNING: entry.png is {width}x{height}, "
-                  f"expected {W}x{H}", file=sys.stderr)
+def _validate(path):
+    """Complain on stderr when the image breaks the entry rules."""
+    blob = open(path, "rb").read()
+    if len(blob) > 1048576:
+        print("entry.png is over the 1 MiB limit: %d bytes" % len(blob), file=sys.stderr)
+    elif blob[:8] != b"\x89PNG\r\n\x1a\n":
+        print("entry.png is not a PNG", file=sys.stderr)
+    elif len(blob) < 24 or blob[12:16] != b"IHDR":
+        print("entry.png has no IHDR chunk", file=sys.stderr)
     else:
-        print("WARNING: entry.png has no IHDR chunk", file=sys.stderr)
+        w, h = struct.unpack(">II", blob[16:24])
+        if (w, h) != (1024, 1024):
+            print("entry.png is %dx%d, expected 1024x1024" % (w, h), file=sys.stderr)
 
 
-def main() -> None:
-    data = SOURCE.read_bytes()
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_bytes(data)
-    # The grader reads /output as another user: make the file
-    # readable by anyone, whatever this machine's umask is.
-    os.chmod(OUTPUT, 0o644)
-    check_png(OUTPUT)
-    print(f"Wrote {OUTPUT} ({OUTPUT.stat().st_size} bytes)")
+def _main():
+    blob = open(_SRC, "rb").read()
+    os.makedirs(_OUTDIR, exist_ok=True)
+    with open(_DEST, "wb") as fh:
+        fh.write(blob)
+    # The grader reads the output as another user, so the file must
+    # be world-readable whatever this machine's umask is.
+    os.chmod(_DEST, 0o644)
+    _validate(_DEST)
+    print("Wrote %s (%d bytes)" % (_DEST, os.path.getsize(_DEST)))
 
 
 if __name__ == "__main__":
-    main()
+    _main()
